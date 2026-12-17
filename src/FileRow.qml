@@ -25,6 +25,10 @@ Item {
     required property bool expanded
 
     property bool current: false
+    // The keyboard's cursor on an item that isn't selected (moved there with
+    // Ctrl+arrows, or taken out with Ctrl+Space): a thin frame shows where
+    // Ctrl+Space would act.
+    property bool cursor: false
     // Cut and not yet pasted: drawn in the colour of a disabled menu entry.
     readonly property bool cut: fileOps.cutCount > 0 && fileOps.isCut(path)
     // In a column to the left: the folder the next column is showing.
@@ -34,7 +38,7 @@ Item {
     // In the list, a tree: each level indented, and a folder's arrow opens
     // it in place (or closes it).
     property bool tree: false
-    // The list's size step: the row's height and picture grow with it, the
+    // The pane's size step: the row's height and picture grow with it, the
     // name and details don't, as with the grid's tiles.
     property real zoom: 1
     readonly property int picture: Math.round(20 * zoom * theme.textScale)
@@ -61,6 +65,10 @@ Item {
 
     // A folder row takes files dropped on it, lighting up while they hover.
     readonly property bool dropLit: folderDrop.lit
+    // Pointer hover only shows during mouse navigation; the keyboard cursor
+    // ring only shows during keyboard navigation.
+    readonly property bool pointerHovered: hover.hovered && InputMode.pointer
+    readonly property bool showCursor: row.cursor && InputMode.keyboard
     ItemDrop {
         id: folderDrop
         folder: row.isDir ? row.path : ""
@@ -68,15 +76,16 @@ Item {
     }
 
     Rectangle {
+        objectName: "rowHighlight"
         anchors.fill: parent
         anchors.leftMargin: 4
         anchors.rightMargin: 4
         radius: Math.min(4, theme.radius)
-        border.width: row.dropLit ? 2 : 0
+        border.width: row.dropLit ? 2 : row.showCursor ? 1 : 0
         border.color: theme.accent
         color: row.current || row.dropLit ? Qt.alpha(theme.accent, 0.18)
              : row.trail ? Qt.alpha(theme.foreground, 0.08)
-             : hover.hovered ? Qt.alpha(theme.foreground, 0.05)
+             : row.pointerHovered ? Qt.alpha(theme.foreground, 0.05)
              : "transparent"
     }
 
@@ -101,7 +110,7 @@ Item {
                 name: row.LayoutMirroring.enabled ? "back" : "forward"
                 size: 12
                 rotation: row.expanded ? (row.LayoutMirroring.enabled ? -90 : 90) : 0
-                color: arrowHover.hovered ? theme.foreground : theme.secondaryForeground
+                color: arrowHover.hovered && InputMode.pointer ? theme.foreground : theme.secondaryForeground
             }
             HoverHandler { id: arrowHover; enabled: row.isDir }
             TapHandler {
@@ -119,7 +128,15 @@ Item {
             implicitHeight: row.picture
             Image {
                 id: thumb
-                anchors.fill: parent
+                // Laid out at the picture's own shape, centred in the square,
+                // so the mask rounds its corners: a video's frame fills the
+                // square, a picture or a page (a PDF's) shows whole.
+                readonly property bool crop: row.kind === "video"
+                readonly property size natural: implicitWidth > 0 ? Qt.size(implicitWidth, implicitHeight) : Qt.size(1, 1)
+                readonly property real fit: Math.min(parent.width / natural.width, parent.height / natural.height)
+                width: crop ? parent.width : natural.width * fit
+                height: crop ? parent.height : natural.height * fit
+                anchors.centerIn: parent
                 layer.enabled: theme.radius > 0 && status === Image.Ready
                 layer.effect: MultiEffect {
                     maskEnabled: true
@@ -128,8 +145,7 @@ Item {
                     maskSpreadAtMin: 1
                 }
                 asynchronous: true
-                // Pictures fill the square; a page (a PDF's) shows whole.
-                fillMode: row.kind === "image" || row.kind === "video" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                fillMode: crop ? Image.PreserveAspectCrop : Image.Stretch
                 // A small picture of any file there's one of, as the tiles
                 // have; a text's opening lines would be unreadable this
                 // small, and folders and plugins' items keep their glyph.
@@ -139,7 +155,7 @@ Item {
             }
             Rectangle {
                 id: rowMask
-                anchors.fill: parent
+                anchors.fill: thumb
                 radius: Math.min(4, theme.radius)
                 visible: false
                 layer.enabled: thumb.layer.enabled
@@ -215,10 +231,11 @@ Item {
         if (hover.hovered)
             dragPicture.capture(row)
     }
+    readonly property point tapScenePosition: tap.point.scenePosition
     TapHandler {
         id: tap
         onTapped: row.clicked(tap.point.modifiers)
-        onDoubleTapped: row.activated()
+        onDoubleTapped: if (tap.point.modifiers === Qt.NoModifier) row.activated()
     }
 
     // Like the tiles: dragged, a row is a file for the sidebar or another

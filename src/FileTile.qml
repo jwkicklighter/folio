@@ -26,9 +26,17 @@ Item {
     required property bool selected
 
     property bool current: false
+    // The keyboard's cursor on an item that isn't selected (moved there with
+    // Ctrl+arrows, or taken out with Ctrl+Space): a thin frame shows where
+    // Ctrl+Space would act.
+    property bool cursor: false
     // Cut and not yet pasted: its picture faded and its name in the colour of
     // a disabled menu entry.
     readonly property bool cut: fileOps.cutCount > 0 && fileOps.isCut(path)
+    // Pointer hover only shows during mouse navigation; the keyboard cursor
+    // frame only shows during keyboard navigation.
+    readonly property bool pointerHovered: hover.hovered && InputMode.pointer
+    readonly property bool showCursor: tile.cursor && InputMode.keyboard
 
     signal clicked(int modifiers)
     signal activated()
@@ -184,7 +192,7 @@ Item {
         TapHandler {
             id: tap
             onTapped: tile.clicked(tap.point.modifiers)
-            onDoubleTapped: tile.activated()
+            onDoubleTapped: if (tap.point.modifiers === Qt.NoModifier) tile.activated()
         }
     }
 
@@ -213,10 +221,10 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 fillColor: tile.current || tile.dropLit ? Qt.tint(theme.folderFill, Qt.alpha(theme.accent, 0.3))
-                    : hover.hovered ? Qt.tint(theme.folderFill, Qt.alpha(theme.foreground, 0.06))
+                    : tile.pointerHovered ? Qt.tint(theme.folderFill, Qt.alpha(theme.foreground, 0.06))
                     : theme.folderFill
-                strokeColor: tile.current || tile.dropLit ? theme.accent : "transparent"
-                strokeWidth: tile.dropLit ? 2.5 : 1.5
+                strokeColor: tile.current || tile.showCursor || tile.dropLit ? theme.accent : "transparent"
+                strokeWidth: tile.dropLit ? 2.5 : tile.current ? 1.5 : 1
                 joinStyle: tile.iconRadius > 0 ? ShapePath.RoundJoin : ShapePath.MiterJoin
                 PathSvg { path: tile.folderPath(tile.iconRadius) }
             }
@@ -228,8 +236,9 @@ Item {
 
         Item {
             // The picture is laid out at its own shape (cropped to fill for
-            // photos and video, fitted for pages), so its corners can round.
-            readonly property bool crop: tile.kind === "image" || tile.kind === "video"
+            // video, fitted whole for pictures and pages), so its corners can
+            // round. A picture shows whole so an icon or a wide shot isn't cut.
+            readonly property bool crop: tile.kind === "video"
             readonly property size natural: thumb.implicitWidth > 0 ? Qt.size(thumb.implicitWidth, thumb.implicitHeight) : Qt.size(1, 1)
             readonly property real fit: Math.min(width / natural.width, height / natural.height)
             Image {
@@ -306,14 +315,14 @@ Item {
             }
             Rectangle {
                 objectName: "selectionFrame"
-                visible: tile.current || hover.hovered
+                visible: tile.current || tile.showCursor || tile.pointerHovered
                 x: parent.shown.x - 3
                 y: parent.shown.y - 3
                 width: parent.shown.width + 6
                 height: parent.shown.height + 6
                 color: "transparent"
                 border.width: tile.current ? 2 : 1
-                border.color: tile.current ? theme.accent : Qt.alpha(theme.foreground, 0.2)
+                border.color: tile.current || tile.showCursor ? theme.accent : Qt.alpha(theme.foreground, 0.2)
                 radius: thumb.status !== Image.Ready && tile.kind === "disc"
                         ? width / 2
                         : tile.iconRadius > 0 ? tile.iconRadius + 3 : 0
@@ -331,7 +340,8 @@ Item {
 
         // A plugin's item is only its icon, so selecting it colors the icon
         // (and the name) rather than framing it: a frame would box in
-        // empty space.
+        // empty space. When the keyboard cursor lands on an unselected item,
+        // a thin accent frame shows where Ctrl+Space would act.
         Item {
             Glyph {
                 anchors.centerIn: parent
@@ -339,7 +349,18 @@ Item {
                 size: 76
                 scaled: false
                 stroke: 1.2
-                color: tile.current ? theme.accent : hover.hovered ? tile.hoverColor : theme.foreground
+                color: tile.current ? theme.accent : tile.pointerHovered ? tile.hoverColor : theme.foreground
+            }
+            Rectangle {
+                objectName: "selectionFrame"
+                visible: tile.showCursor
+                anchors.centerIn: parent
+                width: 82
+                height: 82
+                color: "transparent"
+                border.width: 1
+                border.color: theme.accent
+                radius: tile.iconRadius > 0 ? tile.iconRadius + 3 : 0
             }
         }
     }
