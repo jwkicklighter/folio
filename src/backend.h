@@ -83,6 +83,12 @@ public:
     QString title() const;
     QVariantList crumbs() const;
     int sortsRevision() const { return m_sortsRevision; }
+    // The column widths dragged in the columns view, by folder, and the
+    // preview's (0 until it's dragged), remembered between launches.
+    Q_INVOKABLE QVariantMap columnWidths() const;
+    Q_INVOKABLE void rememberColumnWidth(const QString &path, int width);
+    Q_INVOKABLE int previewWidth() const;
+    Q_INVOKABLE void rememberPreviewWidth(int width);
     bool canBack() const { return m_index > 0; }
     bool canForward() const { return m_index + 1 < m_history.size(); }
     QString message() const { return m_message; }

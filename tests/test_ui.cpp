@@ -3765,6 +3765,32 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, {}, narrower);
         QTRY_COMPARE(preview->width(), previewWidth - 60);
         QCOMPARE(here->width(), folderWidth);
+
+        // Both widths are there again in a new window, and another folder's
+        // saved meanwhile is kept.
+        backend.rememberColumnWidth("/elsewhere", 333);
+        const QPoint folderGrip = here->mapToScene(QPointF(mirrored ? -3 : folderWidth + 3, 40)).toPoint();
+        const QPoint wider = folderGrip + QPoint(mirrored ? -40 : 40, 0);
+        QTest::mouseMove(window, folderGrip);
+        QTest::mousePress(window, Qt::LeftButton, {}, folderGrip);
+        QTest::mouseMove(window, wider);
+        QCOMPARE(backend.columnWidths().size(), 1);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, wider);
+        QTRY_COMPARE(here->width(), folderWidth + 40);
+        QCOMPARE(backend.columnWidths().value("/elsewhere").toInt(), 333);
+
+        root.reset(component.createWithInitialProperties({{"mirrored", mirrored}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        columns = window->findChild<QQuickItem *>("columns");
+        QVERIFY(columns);
+        QTRY_VERIFY((here = findList(home.filePath("Pictures"))) != nullptr);
+        QCOMPARE(here->width(), folderWidth + 40);
+        window->resize(1089, 500);
+        root->setProperty("cursor", fileRow);
+        QTRY_VERIFY(detailsItem() && detailsItem()->isVisible());
+        QTRY_COMPARE(detailsItem()->width(), previewWidth - 60);
     }
 
     void helpOverlayFitsWithoutTruncationAndScrollsWhenCompact()

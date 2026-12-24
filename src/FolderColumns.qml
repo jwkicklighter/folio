@@ -14,11 +14,19 @@ FocusScope {
     property alias currentIndex: here.currentIndex
     readonly property int dividerWidth: 7
     readonly property int minimumFolderWidth: Math.round(120 * theme.textScale)
-    property var folderWidths: ({})
-    property int previewWidth: 0
+    // Dragged widths are remembered between launches. The file chooser fits its
+    // columns to its own, narrower window, so it neither takes nor saves them.
+    readonly property bool remembersWidths: typeof chooser === "undefined" || !chooser
+    property var folderWidths: remembersWidths ? backend.columnWidths() : ({})
+    property int previewWidth: remembersWidths ? backend.previewWidth() : 0
     property bool resizing: false
 
-    function widthFor(path) { return folderWidths[path] ?? columnWidth }
+    // A width saved with smaller text can be under today's minimum.
+    function widthFor(path) { return Math.max(minimumFolderWidth, folderWidths[path] ?? columnWidth) }
+    function rememberWidth(path) {
+        if (remembersWidths && folderWidths[path] !== undefined)
+            backend.rememberColumnWidth(path, folderWidths[path])
+    }
     function setWidth(path, width) {
         const widths = Object.assign({}, folderWidths)
         widths[path] = width
@@ -394,6 +402,8 @@ FocusScope {
         required property Item column
         property int minimumWidth: view.minimumFolderWidth
         signal resized(int width)
+        // The drag is over, having changed the width.
+        signal settled()
 
         // Folder dividers have their own gutter, outside either list's scrollbar.
         width: view.dividerWidth
@@ -415,6 +425,13 @@ FocusScope {
             property real pressX: 0
             property real pressWidth: 0
             property real scrollOffset: 0
+            property bool moved: false
+            function finish() {
+                view.resizing = false
+                if (moved)
+                    divider.settled()
+                moved = false
+            }
 
             onPressed: mouse => {
                 flick.cancelFlick()
@@ -432,13 +449,14 @@ FocusScope {
                                        Math.round(pressWidth + (view.LayoutMirroring.enabled ? -delta : delta)))
                 if (width === divider.column.width)
                     return
+                moved = true
                 divider.resized(width)
                 // Keep the divider under the pointer after the row relayouts.
                 row.forceLayout()
                 view.restoreResizeOffset(scrollOffset)
             }
-            onReleased: view.resizing = false
-            onCanceled: view.resizing = false
+            onReleased: finish()
+            onCanceled: finish()
         }
     }
     // Files dropped in a column land in the folder it shows. It lies over
@@ -636,6 +654,7 @@ FocusScope {
                         id: ancestorDivider
                         column: column
                         onResized: width => view.setWidth(ancestor.path, width)
+                        onSettled: view.rememberWidth(ancestor.path)
                     }
                 }
             }
@@ -705,6 +724,7 @@ FocusScope {
             Divider {
                 column: here
                 onResized: width => view.setWidth(backend.path, width)
+                onSettled: view.rememberWidth(backend.path)
             }
 
             // A look inside the selected folder; clicking in it goes there.
@@ -760,6 +780,7 @@ FocusScope {
                 column: inside
                 visible: inside.visible
                 onResized: width => view.setWidth(view.selected.path, width)
+                onSettled: view.rememberWidth(view.selected.path)
             }
 
             // The selected file's details, where a folder would show what's
@@ -786,6 +807,7 @@ FocusScope {
                     z: 1
                     minimumWidth: view.minDetailsWidth
                     onResized: width => view.previewWidth = width
+                    onSettled: if (view.remembersWidths) backend.rememberPreviewWidth(view.previewWidth)
                 }
             }
             Connections {
