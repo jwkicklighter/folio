@@ -307,6 +307,54 @@ void Backend::chooseSort(const QString &sort) {
     emit sortsChanged();
 }
 
+namespace {
+QVariantMap readColumnWidths(QSettings &settings) {
+    QVariantMap widths;
+    const int count = settings.beginReadArray("columnWidths");
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        const int width = settings.value("width").toInt();
+        if (width > 0)
+            widths.insert(settings.value("path").toString(), width);
+    }
+    settings.endArray();
+    return widths;
+}
+}
+
+QVariantMap Backend::columnWidths() const {
+    QSettings settings = sortSettings(s_settingsFile);
+    return readColumnWidths(settings);
+}
+
+void Backend::rememberColumnWidth(const QString &path, int width) {
+    if (path.isEmpty() || width <= 0)
+        return;
+    updateSettings(s_settingsFile, [&](QSettings &settings, QHash<QString, QString> &, bool &) {
+        // Read again under the lock, so widths another window saved are kept.
+        QVariantMap widths = readColumnWidths(settings);
+        widths.insert(path, width);
+        settings.beginWriteArray("columnWidths", widths.size());
+        int i = 0;
+        for (auto it = widths.cbegin(); it != widths.cend(); ++it) {
+            settings.setArrayIndex(i++);
+            settings.setValue("path", it.key());
+            settings.setValue("width", it.value());
+        }
+        settings.endArray();
+    });
+}
+
+int Backend::previewWidth() const {
+    return sortSettings(s_settingsFile).value("previewWidth", 0).toInt();
+}
+
+void Backend::rememberPreviewWidth(int width) {
+    updateSettings(s_settingsFile, [&](QSettings &settings, QHash<QString, QString> &, bool &) {
+        settings.setValue("previewWidth", width);
+    });
+}
+
 void Backend::syncFoldersFirst(bool foldersFirst, Backend *skip) {
     for (Backend *b : liveBackends()) {
         const bool notifyPreview = b->previewing() && b->m_folder.foldersFirst() != foldersFirst;
